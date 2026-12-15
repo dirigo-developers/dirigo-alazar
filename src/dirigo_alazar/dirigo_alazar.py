@@ -1,16 +1,13 @@
 from functools import cached_property
-from typing import Optional, cast
+from typing import ClassVar, cast
 
 import numpy as np
-from numba import njit, prange, uint8, int8, int16, uint16, int64
-
-from atsbindings import Ats, System, Buffer
+from atsbindings import Ats, Buffer, System
 from atsbindings import Board as AlazarBoard
-
 from dirigo import units
-from dirigo.hw_interfaces import digitizer  
+from dirigo.hw_interfaces import digitizer
 from dirigo.sw_interfaces.acquisition import AcquisitionProduct
-
+from numba import int8, int16, int64, njit, prange, uint8, uint16
 
 """
 AlazarTech digitizer implementation for Dirigo.
@@ -41,12 +38,12 @@ class AlazarChannel(digitizer.Channel):
         range (str): Voltage range for the channel.
         enabled (bool): Indicates whether the channel is active for acquisition.
     """
-    _coupling_mapping = { # Dirigo enums -> ATS enums
+    _coupling_mapping: ClassVar = { # Dirigo enums -> ATS enums
         digitizer.ChannelCoupling.AC:       Ats.Couplings.AC_COUPLING,
         digitizer.ChannelCoupling.DC:       Ats.Couplings.DC_COUPLING,
         digitizer.ChannelCoupling.GROUND:   Ats.Couplings.GND_COUPLING,
     }
-    _impedance_mapping = { # Dirigo units -> ATS enums
+    _impedance_mapping: ClassVar = { # Dirigo units -> ATS enums
         units.Resistance("1 Mohm"):     Ats.Impedances.IMPEDANCE_1M_OHM,
         units.Resistance("50 ohm"):     Ats.Impedances.IMPEDANCE_50_OHM,
         units.Resistance("75 ohm"):     Ats.Impedances.IMPEDANCE_75_OHM,
@@ -95,7 +92,9 @@ class AlazarChannel(digitizer.Channel):
         return self._impedance
     
     @impedance.setter
-    def impedance(self, impedance: units.Resistance):
+    def impedance(self, impedance: units.Resistance | digitizer.ImpedanceMode):
+        if isinstance(impedance, digitizer.ImpedanceMode):
+            raise TypeError("Alazar digitizers on accept specific input impedances.")
         if impedance not in self.impedance_options:
             raise ValueError(f"Invalid input impedance {impedance}. "
                              f"Valid options are: {self.impedance_options}")
@@ -201,7 +200,7 @@ class AlazarSampleClock(digitizer.SampleClock):
     @source.setter
     def source(self, source: digitizer.SampleClockSource):
         if not isinstance(source, digitizer.SampleClockSource):
-            raise ValueError("Sample clock source must be set with a SampleClockSource enumeration.")
+            raise TypeError("Sample clock source must be set with a SampleClockSource enumeration.")
         if source not in self.source_options:
             raise ValueError(f"{source} (sample clock source) is not available")
         self._source = source
@@ -350,7 +349,7 @@ class AlazarTrigger(digitizer.Trigger):
         Trigger source and settings must be compatible with the enabled channels
         or external trigger specifications.
     """
-    _trigger_source_mapping = {
+    _trigger_source_mapping: ClassVar = {
         digitizer.TriggerSource.INTERNAL:   Ats.TriggerSources.TRIG_DISABLE, # Not sure about this
         digitizer.TriggerSource.EXTERNAL:   Ats.TriggerSources.TRIG_EXTERNAL,
         digitizer.TriggerSource.CHANNEL_A:  Ats.TriggerSources.TRIG_CHAN_A,
@@ -358,11 +357,11 @@ class AlazarTrigger(digitizer.Trigger):
         digitizer.TriggerSource.CHANNEL_C:  Ats.TriggerSources.TRIG_CHAN_C,
         digitizer.TriggerSource.CHANNEL_D:  Ats.TriggerSources.TRIG_CHAN_D,
     }
-    _trigger_slope_mapping = {
+    _trigger_slope_mapping: ClassVar = {
         digitizer.TriggerSlope.RISING:  Ats.TriggerSlopes.TRIGGER_SLOPE_POSITIVE,
         digitizer.TriggerSlope.FALLING: Ats.TriggerSlopes.TRIGGER_SLOPE_NEGATIVE,
     }
-    _external_coupling_map = {
+    _external_coupling_map: ClassVar = {
         digitizer.ExternalTriggerCoupling.AC:   Ats.Couplings.AC_COUPLING,
         digitizer.ExternalTriggerCoupling.DC:   Ats.Couplings.DC_COUPLING
     }
@@ -535,9 +534,11 @@ class AlazarTrigger(digitizer.Trigger):
     @cached_property # cache this since it won't change
     def external_impedance_options(self) -> set[units.Resistance | digitizer.ImpedanceMode]:
         bsi_etr = set(self._board.bsi.external_trigger_ranges)
-        etr_50ohm = set((Ats.ExternalTriggerRanges.ETR_1V_50OHM, 
-                         Ats.ExternalTriggerRanges.ETR_2V5_50OHM, 
-                         Ats.ExternalTriggerRanges.ETR_5V_50OHM))
+        etr_50ohm = {
+            Ats.ExternalTriggerRanges.ETR_1V_50OHM, 
+            Ats.ExternalTriggerRanges.ETR_2V5_50OHM, 
+            Ats.ExternalTriggerRanges.ETR_5V_50OHM
+        }
         etr_options = []
         if bsi_etr.intersection(etr_50ohm):
             etr_options.append(units.Resistance("50 ohm"))
@@ -546,13 +547,13 @@ class AlazarTrigger(digitizer.Trigger):
         return set(etr_options)
     
     @property
-    def external_range(self) -> units.VoltageRange:
+    def external_range(self) -> units.VoltageRange | digitizer.ExternalTriggerRange:
         if self._external_range is None:
             raise ValueError("External range not initialized")
         return self._external_range
     
     @external_range.setter
-    def external_range(self, rng: units.VoltageRange):
+    def external_range(self, rng: units.VoltageRange | digitizer.ExternalTriggerRange):
         if rng not in self.external_range_options:
             raise ValueError(f"Invalid external trigger range: {rng}. "
                              f"Valid options are: {self.external_range_options}")
@@ -658,7 +659,7 @@ def fix_alazar_inplace_8(buf: np.ndarray, right_shift: int):
             for c in range(nc):
                 v = base[c] ^ 0x80              # remove offset
                 if rs != 0:
-                    v = uint8(int8(v) >> rs)    # type: ignore # arithmetic shift then back to unsigned
+                    v = uint8(int8(v) >> rs)    # arithmetic shift then back to unsigned
                 base[c] = v                     # write back uint8
 
 
@@ -682,7 +683,7 @@ def fix_alazar_inplace_16(buf: np.ndarray, right_shift: int):
             for c in range(nc):
                 v = base[c] ^ 0x8000            # remove offset
                 if rs != 0:
-                    v = uint16(int16(v) >> rs)  # type: ignore # arithmetic shift then back to unsigned
+                    v = uint16(int16(v) >> rs)  # arithmetic shift then back to unsigned
                 base[c] = v                     # write back uint16
 
 
@@ -717,9 +718,9 @@ class AlazarAcquire(digitizer.Acquire):
         # Set some defaults
         self._trigger_delay: int = 0 # in samples
         
-        self._record_length: Optional[int] = None
-        self._records_per_buffer: Optional[int] = None
-        self._buffers_per_acquisition: Optional[int] = None # uses -1 to code for unlimited
+        self._record_length: int | None = None
+        self._records_per_buffer: int | None = None
+        self._buffers_per_acquisition: int | None = None # uses -1 to code for unlimited
 
         # Traditional ADMA mode is preferred, but set NPT if it's not supported (e.g. ATS9373)
         if self.supports_traditional_adma:
@@ -729,8 +730,8 @@ class AlazarAcquire(digitizer.Acquire):
             
         self._timestamps_enabled: bool = False
 
-        self._buffers_allocated: Optional[int] = None
-        self._buffers: Optional[list[Buffer]] = None
+        self._buffers_allocated: int | None = None
+        self._buffers: list[Buffer] | None = None
 
     @property
     def trigger_delay(self) -> int:
@@ -739,7 +740,7 @@ class AlazarAcquire(digitizer.Acquire):
     @trigger_delay.setter
     def trigger_delay(self, delay: int):
         if not isinstance(delay, int):
-            raise ValueError(f"Invalid trigger delay {delay}. Must be set with an integer")
+            raise TypeError(f"Invalid trigger delay {delay}. Must be set with an integer")
         if not self.trigger_delay_range.within_range(delay):
             raise ValueError(f"Invalid trigger delay {delay}. "
                              f"Must be in range, {self.trigger_delay_range}.")
@@ -810,8 +811,9 @@ class AlazarAcquire(digitizer.Acquire):
     @records_per_buffer.setter
     def records_per_buffer(self, records: int):
         if records < 1:
-            ValueError(f"Attempted to set records per buffer {records}, "
-                       f"must be ≥ 1")
+            raise ValueError(
+                f"Attempted to set records per buffer {records}, must be ≥ 1"
+            )
         self._records_per_buffer = records
 
     @property
@@ -1015,20 +1017,14 @@ class AlazarAcquire(digitizer.Acquire):
             Ats.BoardType.ATS860,
             Ats.BoardType.ATS9462 # and ATS9462 (see reference)
         }
-        if self._board.get_board_kind() in unsupported_boards:
-            return False
-        else:
-            return True
+        return self._board.get_board_kind() not in unsupported_boards
         
     @cached_property
     def supports_traditional_adma(self) -> bool:
         unsupported_boards = {
             Ats.BoardType.ATS9373, # likely incomplete
         }
-        if self._board.get_board_kind() in unsupported_boards:
-            return False
-        else:
-            return True
+        return self._board.get_board_kind() not in unsupported_boards
 
 
 class AlazarAuxiliaryIO(digitizer.AuxiliaryIO):
@@ -1041,7 +1037,7 @@ class AlazarAuxiliaryIO(digitizer.AuxiliaryIO):
 
     def __init__(self, board: AlazarBoard):
         self._board = board
-        self._mode: Optional[Ats.AuxIOModes] = None
+        self._mode: Ats.AuxIOModes | None = None
 
     def configure_mode(self, mode: digitizer.AuxiliaryIOMode, **kwargs):
         """
@@ -1154,19 +1150,20 @@ class AlazarDigitizer(digitizer.Digitizer):
         for i in range(self._board.bsi.channels):
             chan_list.append(AlazarChannel(self._board, i))
 
-        self.channels: tuple[AlazarChannel, ...] = tuple(chan_list)
+        self.channels = tuple(chan_list)
 
-        self.sample_clock: AlazarSampleClock = AlazarSampleClock(self._board)
+        self.sample_clock = AlazarSampleClock(self._board)
 
-        self.trigger: AlazarTrigger = AlazarTrigger(self._board, self.channels)
+        self.trigger = AlazarTrigger(self._board, self.channels)
 
-        self.acquire: AlazarAcquire = AlazarAcquire(self._board, self.sample_clock, self.channels)
+        self.acquire = AlazarAcquire(self._board, self.sample_clock, self.channels)
         
-        self.aux_io: AlazarAuxiliaryIO = AlazarAuxiliaryIO(self._board)
+        self.aux_io = AlazarAuxiliaryIO(self._board)
 
     @property
-    def bit_depth(self) -> int: 
-        return self.acquire._bit_depth
+    def bit_depth(self) -> int:
+        acq: AlazarAcquire = self.acquire  # ty: ignore[invalid-assignment]
+        return acq._bit_depth
 
     @cached_property
     def data_range(self) -> units.IntRange:
@@ -1174,4 +1171,3 @@ class AlazarDigitizer(digitizer.Digitizer):
             min=-2**(self.bit_depth-1),
             max=2**(self.bit_depth-1) - 1 
         )
-
