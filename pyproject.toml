@@ -20,8 +20,8 @@ dependencies = [
 urls = {"Homepage" = "https://github.com/dirigo-developers/dirigo-alazar"}
 
 [project.entry-points."dirigo_digitizers"]
-alazar = "dirigo_alazar:AlazarDigitizer"
+alazar = "dirigo_alazar.dirigo_alazar:AlazarDigitizer"
 
 # new format
 [project.entry-points."dirigo.devices.digitizer"]
-alazar = "dirigo_alazar:AlazarDigitizer"
+alazar = "dirigo_alazar.dirigo_alazar:AlazarDigitizer"
