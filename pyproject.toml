@@ -1,29 +1,20 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "dirigo_alazar"
-version = "0.2.8"
+version = "0.2.9"
 description = "Plugin to use Alazar cards with Dirigo"
 authors = [
     {name = "T. D. Weber", email = "tweber@mit.edu"}
 ]
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
-requires-python = ">=3.11"
-classifiers = [
-  "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.11",
-  "Programming Language :: Python :: 3.12",
-  "Programming Language :: Python :: 3.13",
-  "License :: OSI Approved :: MIT License",
-  "Operating System :: Microsoft :: Windows",
-  "Topic :: System :: Hardware"
-]
 dependencies = [
     "numba",
-    "dirigo",
+    "dirigo>=0.3.21",
     "atsbindings>=0.2.3"
 ]
 urls = {"Homepage" = "https://github.com/dirigo-developers/dirigo-alazar"}
