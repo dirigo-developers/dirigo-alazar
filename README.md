@@ -1,23 +1,44 @@
 # dirigo-alazar
-`dirigo-alazar` provides a AlazarTech–based implementation of the `Digitizer` interface from [Dirigo](https://dirigo.readthedocs.io/). It allows Alazar boards to be used as digitizers within Dirigo acquisition workflows (e.g. galvo–galvo scanning, galvo-resonant scanning, etc.).
 
-> **Note**  
-> This is a hardware plugin for Dirigo and is not intended to be used as a standalone library. 
+[![PyPI version](https://img.shields.io/pypi/v/dirigo-alazar)](https://pypi.org/project/dirigo-alazar/)
 
-[![PyPI](https://img.shields.io/pypi/v/dirigo-alazar)](https://pypi.org/project/dirigo-alazar/0.2.7/)
+Hardware plugin for using AlazarTech digitizers with [Dirigo](https://dirigo.readthedocs.io/).
+
+
+## Supported hardware
+
+AlazarTech ATS digitizers cards.
 
 
 ## Installation
-First install the board drivers from the official Alazar website. Then, inside your Python environment (e.g. a conda environment), run:
 
-```bash
+Install AlazarDSO, ATSApi, and the driver for your board using the
+[AlazarTech Package Manager](https://www.alazartech.com/en/product/alazar-package-manager-for-windows/760/).
+Open AlazarDSO and verify that it recognizes the board and can acquire data.
+
+With your Dirigo environment active, run:
+
+```bat
 pip install dirigo-alazar
 ```
 
-Verify that your device is recognized in the AlazarDSO utility and functioning before using this plugin.
 
-## Default profile
-Dirigo acquisition sequences generally require a default digitizer profile. See the Dirigo (README)[https://github.com/dirigo-developers/dirigo/blob/main/README.md] and [examples/](examples/).
+## Configuration
+
+Add the following entry to `system_config.toml`.
+
+```toml
+[digitizer]
+type = "alazar"
+```
+
+Save a digitizer profile for your board in the `digitizer` folder inside
+the Dirigo configuration folder. In your acquisition specification, set
+`digitizer_profile` to the profile filename without the `.toml` extension.
+
+Sample profiles for the ATS9440 and ATS9870 are available in
+[sample_profiles](sample_profiles/).
+
 
 
 ## Legal Disclaimer
